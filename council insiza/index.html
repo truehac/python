@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <title>PyIDE - Hillary Eland's Functional Python Editor</title>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="author" content="Hillary Eland">
+    <meta name="description" content="A functional single-file online Python IDE, a conceptual project from ACA.">
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/ace/1.12.0/ace.js" type="text/javascript" charset="utf-8"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/ace/1.12.0/ext-language_tools.min.js" type="text/javascript" charset="utf-8"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+
+    <style>
+        :root {
+            --bg-dark: #1e1e1e;
+            --bg-light: #252526;
+            --text-primary: #cccccc;
+            --color-accent: #569cd6; /* Blue */
+            --color-run: #28a745; /* Green */
+            --color-run-hover: #218838;
+            --color-error: #e54; /* Red */
+            --color-link: #f1c40f; /* Yellow/Gold for links */
+        }
+
+        body, html {
+            margin: 0;
+            padding: 0;
+            height: 100%;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-dark);
+            color: var(--text-primary);
+            overflow: hidden;
+        }
+
+        #app-container {
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+        }
+
+        /* --- Header/Top Bar Styles --- */
+        #top-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 8px 15px;
+            background-color: var(--bg-light);
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+            min-height: 40px;
+        }
+
+        .logo {
+            font-weight: 600;
+            font-size: 1.2em;
+            color: var(--color-accent);
+        }
+
+        .project-info {
+            font-size: 0.8em;
+            color: #888;
+            margin-left: 10px;
+        }
+        
+        /* Social Links Styling */
+        .social-links {
+            display: flex;
+            gap: 15px;
+            margin-left: 20px;
+        }
+        .social-links a {
+            color: var(--color-link);
+            font-size: 1.2em;
+            transition: color 0.2s;
+        }
+        .social-links a:hover {
+            color: white;
+        }
+
+        .controls {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+
+        #arg-input {
+            background-color: var(--bg-dark);
+            border: 1px solid #3c3c3c;
+            color: var(--text-primary);
+            padding: 5px 10px;
+            border-radius: 4px;
+            width: 200px;
+            font-size: 0.9em;
+        }
+
+        button {
+            padding: 5px 15px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: background-color 0.2s;
+            color: white;
+            font-weight: 500;
+        }
+
+        #run-button {
+            background-color: var(--color-run);
+            transition: opacity 0.3s;
+        }
+
+        #run-button:hover:not(:disabled) {
+            background-color: var(--color-run-hover);
+        }
+
+        #run-button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        .user-actions button, #toggle-layout {
+            background-color: var(--bg-dark);
+            color: var(--text-primary);
+            padding: 5px 10px;
+        }
+        .user-actions button:hover, #toggle-layout:hover {
+            background-color: #3c3c3c;
+        }
+
+        /* --- Split View Styles (Main Content) --- */
+        #main-split-view {
+            display: flex;
+            flex: 1;
+        }
+
+        #editor-panel, #output-panel {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            border-right: 1px solid #3c3c3c;
+        }
+        #output-panel { border-right: none; }
+
+        /* Layout Toggle */
+        #main-split-view.horizontal { flex-direction: row; }
+        #main-split-view.vertical { flex-direction: column; }
+        #main-split-view.vertical #editor-panel,
+        #main-split-view.vertical #output-panel {
+            height: 50%;
+            border-right: none;
+            border-bottom: 1px solid #3c3c3c;
+        }
+        #main-split-view.vertical #output-panel { border-bottom: none; }
+
+        /* --- Editor Styles --- */
+        .file-tabs {
+            background-color: var(--bg-light);
+            padding: 5px 10px;
+            border-bottom: 1px solid #3c3c3c;
+            display: flex;
+            align-items: center;
+        }
+        .file-tabs .tab {
+            padding: 3px 10px;
+            margin-right: 5px;
+            border-radius: 3px 3px 0 0;
+            background-color: #3c3c3c;
+            font-size: 0.85em;
+        }
+        .file-tabs .tab.active {
+            background-color: var(--bg-dark);
+            color: white;
+        }
+        #add-file-button {
+            background: none;
+            color: var(--text-primary);
+            padding: 3px 8px;
+            margin-left: auto;
+        }
+        #code-editor {
+            flex-grow: 1;
+            height: 100%;
+        }
+
+        /* --- Output Styles --- */
+        .output-header {
+            background-color: var(--bg-light);
+            padding: 5px 10px;
+            border-bottom: 1px solid #3c3c3c;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .output-header h3 {
+            margin: 0;
+            font-size: 1em;
+            font-weight: normal;
+        }
+        .terminal-actions button {
+            background: none;
+            color: var(--text-primary);
+            padding: 3px 8px;
+        }
+
+        #terminal-output {
+            flex-grow: 1;
+            padding: 10px;
+            overflow-y: auto;
+            white-space: pre-wrap;
+            font-family: 'Consolas', 'Courier New', monospace;
+            font-size: 0.95em;
+            color: var(--text-primary);
+        }
+
+        #terminal-output.error-log {
+            color: var(--color-error);
+        }
+        
+        /* --- Tutorial Section (Footer-like area) --- */
+        #info-panel {
+            background-color: var(--bg-light);
+            padding: 15px;
+            border-top: 1px solid #3c3c3c;
+            font-size: 0.9em;
+            max-height: 200px;
+            overflow-y: auto;
+        }
+        #info-panel h4 {
+            color: var(--color-accent);
+            margin: 0 0 10px 0;
+            border-bottom: 1px solid #333;
+            padding-bottom: 5px;
+        }
+        #info-panel a {
+            color: var(--color-link);
+            text-decoration: none;
+        }
+        #info-panel a:hover {
+            text-decoration: underline;
+        }
+        .func-example {
+            background-color: #333;
+            padding: 10px;
+            border-left: 3px solid var(--color-run);
+            margin-top: 10px;
+        }
+    </style>
+
+    <script>
+        let editor;
+        let isVerticalLayout = false;
+        // Using the Piston API for real code execution
+        const RUNTIME_API_URL = 'https://emkc.org/api/v2/piston/execute'; 
+
+        /**
+         * Initializes the Ace Editor and sets up event listeners.
+         */
+        function initializeIDE() {
+            // 1. Initialize Ace Editor
+            editor = ace.edit("code-editor");
+            editor.setTheme("ace/theme/dracula");
+            editor.session.setMode("ace/mode/python");
+            editor.setOptions({
+                fontSize: "14pt",
+                enableBasicAutocompletion: true,
+                enableLiveAutocompletion: true,
+                tabSize: 4,
+                useSoftTabs: true
+            });
+            editor.setValue("def calculate_area(length, width):\n    # The function body\n    return length * width\n\n# Calling the function\nresult = calculate_area(10, 5)\nprint(f\"The area is: {result}\")\n\n# Try running this code!", -1);
+
+            // 2. Setup Event Listeners
+            document.getElementById('run-button').addEventListener('click', runPythonCode);
+            document.getElementById('clear-output').addEventListener('click', clearOutput);
+            document.getElementById('toggle-layout').addEventListener('click', toggleLayout);
+
+            document.addEventListener('keydown', (e) => {
+                if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                    e.preventDefault();
+                    runPythonCode();
+                }
+            });
+
+            window.addEventListener('resize', editor.resize);
+            document.getElementById('main-split-view').classList.add('horizontal');
+        }
+
+        /**
+         * Executes the Python code by sending it to the Piston API.
+         */
+        async function runPythonCode() {
+            const runButton = document.getElementById('run-button');
+            const outputElement = document.getElementById('terminal-output');
+            const code = editor.getValue();
+            const rawArgs = document.getElementById('arg-input').value.trim();
+            const args = rawArgs ? rawArgs.split(/\s+/).filter(a => a.length > 0) : [];
+
+            clearOutput();
+            outputElement.innerHTML = `> Executing with args: [${args.join(', ')}]...`;
+            runButton.disabled = true;
+            runButton.innerHTML = `<i class="fas fa-circle-notch fa-spin"></i> Running`;
+            outputElement.classList.remove('error-log');
+
+            try {
+                const payload = {
+                    language: 'python', 
+                    version: '3.10',
+                    files: [{ content: code }],
+                    command: args 
+                };
+
+                const startTime = performance.now();
+                
+                const response = await fetch(RUNTIME_API_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                
+                const endTime = performance.now();
+                const executionTime = ((endTime - startTime) / 1000).toFixed(3);
+
+                if (!response.ok) {
+                    throw new Error(`API returned status ${response.status} (${response.statusText})`);
+                }
+
+                const result = await response.json();
+                
+                let finalOutput = `Arguments: [${args.join(', ')}]\n\n`;
+                
+                // Check for standard error (runtime error)
+                if (result.run && result.run.stderr) {
+                    finalOutput += `--- STDERR (Error) ---\n${result.run.stderr}\n\n`;
+                    outputElement.classList.add('error-log');
+                }
+                
+                // Check for standard output
+                if (result.run && result.run.stdout) {
+                    finalOutput += `--- STDOUT (Output) ---\n${result.run.stdout}`;
+                } else if (!result.run.stderr) {
+                    finalOutput += `--- STDOUT (Output) ---\n(No output)`;
+                }
+                
+                outputElement.innerHTML = finalOutput;
+                outputElement.innerHTML += `\n\nProgram finished in ${executionTime} seconds.`;
+
+            } catch (error) {
+                outputElement.innerHTML = `⚠️ Failed to connect to execution service. Details: ${error.message}. Please check your connection or the API status.`;
+                outputElement.classList.add('error-log');
+            } finally {
+                runButton.disabled = false;
+                runButton.innerHTML = `<i class="fas fa-play-circle"></i> Run`;
+                outputElement.scrollTop = outputElement.scrollHeight; 
+            }
+        }
+
+        /**
+         * Clears the output terminal content.
+         */
+        function clearOutput() {
+            document.getElementById('terminal-output').innerHTML = '';
+            document.getElementById('terminal-output').classList.remove('error-log');
+        }
+
+        /**
+         * Toggles the editor/output split orientation.
+         */
+        function toggleLayout() {
+            const splitView = document.getElementById('main-split-view');
+
+            isVerticalLayout = !isVerticalLayout;
+
+            if (isVerticalLayout) {
+                splitView.classList.remove('horizontal');
+                splitView.classList.add('vertical');
+                document.getElementById('toggle-layout-icon').className = 'fas fa-up-right-and-down-left-from-center';
+            } else {
+                splitView.classList.remove('vertical');
+                splitView.classList.add('horizontal');
+                document.getElementById('toggle-layout-icon').className = 'fas fa-columns';
+            }
+            editor.resize();
+        }
+
+        document.addEventListener('DOMContentLoaded', initializeIDE);
+    </script>
+</head>
+<body>
+
+    <div id="app-container">
+
+        <header id="top-bar">
+            <div style="display: flex; align-items: center;">
+                <div class="logo">🐍 PyIDE</div>
+                <span class="project-info">— Conceptual Project by **Hillary Eland (ACA)**</span>
+                
+                <div class="social-links">
+                    <a href="https://www.facebook.com/hillaryeland" target="_blank" title="Hillary Eland on Facebook"><i class="fab fa-facebook-square"></i></a>
+                    <a href="https://www.tiktok.com/@hillaryeland" target="_blank" title="Hillary Eland on TikTok"><i class="fab fa-tiktok"></i></a>
+                    <a href="https://www.linkedin.com/in/hillaryelandchildgenius" target="_blank" title="Hillary Eland on LinkedIn"><i class="fab fa-linkedin"></i></a>
+                </div>
+            </div>
+            <div class="controls">
+                <input type="text" id="arg-input" placeholder="Enter CLI arguments (space-separated)">
+                <button id="run-button" title="Run Code (Ctrl + Enter)">
+                    <i class="fas fa-play-circle"></i> Run
+                </button>
+            </div>
+            <nav class="user-actions">
+                <button id="toggle-layout" title="Toggle Split Layout (H/V)"><i id="toggle-layout-icon" class="fas fa-columns"></i></button>
+                <button id="save-button" title="Save/Download Code"><i class="fas fa-download"></i></button>
+                <button id="share-button" title="Share Code Link"><i class="fas fa-share-alt"></i></button>
+                <button id="settings-button" title="Editor Settings"><i class="fas fa-sliders-h"></i></button>
+            </nav>
+        </header>
+
+        <div id="main-split-view">
+
+            <section id="editor-panel">
+                <div class="file-tabs">
+                    <span class="tab active" data-file-id="1">main.py</span>
+                    <button id="add-file-button" title="New File"><i class="fas fa-plus-circle"></i></button>
+                </div>
+                <div id="code-editor"></div>
+            </section>
+
+            <section id="output-panel">
+                <div class="output-header">
+                    <h3>Output Terminal</h3>
+                    <div class="terminal-actions">
+                        <button id="clear-output" title="Clear Terminal"><i class="fas fa-trash-alt"></i></button>
+                    </div>
+                </div>
+                <pre id="terminal-output">Ready. Press 'Run' to execute your Python script via the external API.</pre>
+            </section>
+
+        </div>
+        
+        <section id="info-panel">
+            <h4><i class="fas fa-lightbulb"></i> Python Tutorial: Understanding Functions</h4>
+            <p>
+                Functions are essential for **modular, reusable code**. They are blocks of code designed to perform a specific task.
+                They are defined using the `def` keyword, take **parameters** (inputs) in parentheses, and use the **`return`** statement to output a result.
+            </p>
+            <div class="func-example">
+                <pre>
+def calculate_sum(a, b):
+    return a + b  # Returns the sum
+
+result = calculate_sum(5, 10) # result = 15
+                </pre>
+            </div>
+            <p>
+                Want to learn more? Check out this beginner-friendly tutorial: 
+                <a href="https://www.youtube.com/watch?v=NZMBVkTP3LA" target="_blank">
+                    <i class="fab fa-youtube"></i> Python Functions for Beginners Tutorial
+                </a>
+            </p>
+        </section>
+
+    </div>
+
+</body>
+</html>
